@@ -88,7 +88,7 @@ class SolasClient:
     def _emit(self, event_name: str, *args, **kwargs) -> None:
         """Dispatch an event to all registered handlers."""
         if event_name in self._event_handlers:
-            for handler in self._event_handlers[event_name]:
+            for handler in tuple(self._event_handlers[event_name]):
                 try:
                     handler(*args, **kwargs)
                 except Exception as e:
