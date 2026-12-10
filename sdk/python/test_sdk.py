@@ -4,7 +4,9 @@ Solas Python SDK - Unit Test Suite
 
 import unittest
 import json
-from solas_client import SolasClient, TrackInfo, SolasError
+from urllib.error import URLError
+from unittest.mock import patch
+from solas_client import SolasClient, TrackInfo, SolasError, SdpNegotiationError
 
 
 class TestSolasPythonSDK(unittest.TestCase):
@@ -39,6 +41,19 @@ class TestSolasPythonSDK(unittest.TestCase):
         self.assertEqual(len(received_events), 1)
         self.assertEqual(received_events[0]["peer_id"], "usr-99")
         self.assertEqual(received_events[0]["display_name"], "Test User")
+
+    def test_sdp_exchange_normalizes_transport_failures(self):
+        exchanges = (("WHIP", self.client.whip_publish), ("WHEP", self.client.whep_subscribe))
+        for protocol, exchange in exchanges:
+            for error, message in (
+                (URLError("server unavailable"), f"{protocol} request failed: server unavailable"),
+                (TimeoutError(), f"{protocol} request timed out"),
+            ):
+                with self.subTest(protocol=protocol, error=type(error).__name__):
+                    with patch("solas_client.urllib.request.urlopen", side_effect=error):
+                        with self.assertRaisesRegex(SdpNegotiationError, message) as raised:
+                            exchange("v=0")
+                        self.assertIs(raised.exception.__cause__, error)
 
     def test_track_info_model(self):
         track = TrackInfo("trk-01", "video", 555001, simulcast=True)
