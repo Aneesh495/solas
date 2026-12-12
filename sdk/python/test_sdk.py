@@ -3,6 +3,7 @@ Solas Python SDK - Unit Test Suite
 """
 
 import unittest
+import asyncio
 import json
 from urllib.error import URLError
 from unittest.mock import patch
@@ -54,6 +55,21 @@ class TestSolasPythonSDK(unittest.TestCase):
                         with self.assertRaisesRegex(SdpNegotiationError, message) as raised:
                             exchange("v=0")
                         self.assertIs(raised.exception.__cause__, error)
+
+    def test_late_response_to_cancelled_request_does_not_break_dispatch(self):
+        async def exercise():
+            loop = asyncio.get_running_loop()
+            expired = loop.create_future()
+            expired.cancel()
+            fresh = loop.create_future()
+            self.client._pending_responses.update({1: expired, 2: fresh})
+            self.client.handle_incoming_message('{"jsonrpc":"2.0","id":1,"result":{"ignored":true}}')
+            self.assertTrue(expired.cancelled())
+            self.assertNotIn(1, self.client._pending_responses)
+            self.client.handle_incoming_message('{"jsonrpc":"2.0","id":2,"result":{"ok":true}}')
+            self.assertEqual(await fresh, {"ok": True})
+
+        asyncio.run(exercise())
 
     def test_track_info_model(self):
         track = TrackInfo("trk-01", "video", 555001, simulcast=True)
