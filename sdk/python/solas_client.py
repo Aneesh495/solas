@@ -193,6 +193,8 @@ class SolasClient:
         # Handle Responses
         if "id" in msg and msg["id"] in self._pending_responses:
             fut = self._pending_responses.pop(msg["id"])
+            if fut.done():
+                return
             if "error" in msg:
                 fut.set_exception(SolasError(msg["error"].get("message", "RPC Error")))
             else:
