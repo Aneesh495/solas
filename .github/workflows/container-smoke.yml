@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Check immutable container bases
+        run: python3 scripts/check_container_bases.py
       - name: Build the runtime image
         run: docker build --tag solas-smoke:local .
       - name: Start the image with its default command and configuration
