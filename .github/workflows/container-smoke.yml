@@ -1,0 +1,35 @@
+name: Solas container smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  container-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the runtime image
+        run: docker build --tag solas-smoke:local .
+      - name: Start the image with its default command and configuration
+        run: |
+          set -euo pipefail
+          docker run --detach --name solas-smoke --publish 127.0.0.1::8080 solas-smoke:local
+          trap 'docker logs solas-smoke >&2 || true; docker rm -f solas-smoke >/dev/null || true' EXIT
+          endpoint=$(docker port solas-smoke 8080/tcp)
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 2 "http://${endpoint}/health" > health.json 2>/dev/null; then
+              python3 -c 'import json; p=json.load(open("health.json")); expected={"status":"healthy","engine":"solas"}; assert all(p.get(k)==v for k,v in expected.items()), p'
+              test "$(docker exec solas-smoke id -un)" = solas
+              exit 0
+            fi
+            test "$(docker inspect --format '{{.State.Running}}' solas-smoke)" = true
+            sleep 1
+          done
+          echo 'Solas container never became healthy' >&2
+          exit 1
