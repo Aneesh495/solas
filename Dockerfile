@@ -1,7 +1,7 @@
 # Multi-Stage Production Container Build for Solas WebRTC SFU
 
 # Stage 1: Build & Compilation Environment
-FROM debian:bookworm-slim AS builder
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -28,7 +28,7 @@ RUN meson setup build --buildtype=release --strip \
     && ninja -C build test
 
 # Stage 2: Minimal Production Runtime
-FROM debian:bookworm-slim AS runner
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runner
 
 ENV DEBIAN_FRONTEND=noninteractive
 
