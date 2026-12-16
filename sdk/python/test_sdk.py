@@ -15,6 +15,14 @@ class TestSolasPythonSDK(unittest.TestCase):
     def setUp(self):
         self.client = SolasClient(base_url="http://127.0.0.1:8080")
 
+    def test_signaling_url_changes_only_the_scheme(self):
+        for http, ws in (("http", "ws"), ("https", "wss")):
+            with self.subTest(scheme=http):
+                client = SolasClient(f"{http}://relay.test/archive/http://origin/")
+                self.assertEqual(
+                    client.ws_url, f"{ws}://relay.test/archive/http://origin/ws"
+                )
+
     def test_create_rpc_request_structure(self):
         req_str = self.client.create_rpc_request("join", {"room_id": "room-101", "peer_id": "usr-1"})
         data = json.loads(req_str)
