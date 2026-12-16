@@ -32,6 +32,30 @@ class TestSolasPythonSDK(unittest.TestCase):
         self.assertEqual(data["params"]["room_id"], "room-101")
         self.assertEqual(data["params"]["peer_id"], "usr-1")
 
+    def test_status_reply_always_returns_an_object_or_raises_solas_error(self):
+        with patch("solas_client.urllib.request.urlopen") as urlopen:
+            response = urlopen.return_value.__enter__.return_value
+            response.read.return_value = b'{"rooms":[]}'
+            self.assertEqual(self.client.get_status(), {"rooms": []})
+
+            for body, message in (
+                (b'["ok"]', "expected a JSON object"),
+                (b'null', "expected a JSON object"),
+                (b'<!doctype html>', "invalid UTF-8 or JSON"),
+                (bytes([255]), "invalid UTF-8 or JSON"),
+            ):
+                with self.subTest(body=body):
+                    response.read.return_value = body
+                    with self.assertRaisesRegex(SolasError, message):
+                        self.client.get_status()
+
+    def test_status_timeout_is_reported_as_a_solas_error(self):
+        error = TimeoutError()
+        with patch("solas_client.urllib.request.urlopen", side_effect=error):
+            with self.assertRaisesRegex(SolasError, "Status request timed out") as raised:
+                self.client.get_status()
+        self.assertIs(raised.exception.__cause__, error)
+
     def test_event_dispatching(self):
         received_events = []
 
