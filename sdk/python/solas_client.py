@@ -115,10 +115,16 @@ class SolasClient:
         req = urllib.request.Request(f"{self.base_url}/api/v1/status")
         try:
             with urllib.request.urlopen(req, timeout=5.0) as resp:
-                data = resp.read().decode("utf-8")
-                return json.loads(data)
+                data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.URLError as e:
-            raise SolasError(f"Failed to fetch status: {e}")
+            raise SolasError(f"Failed to fetch status: {e}") from e
+        except TimeoutError as e:
+            raise SolasError("Status request timed out") from e
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            raise SolasError("Invalid status reply: invalid UTF-8 or JSON") from e
+        if not isinstance(data, dict):
+            raise SolasError("Invalid status reply: expected a JSON object")
+        return data
 
     def whip_publish(self, sdp_offer: str, endpoint: str = "/api/v1/whip") -> str:
         """
