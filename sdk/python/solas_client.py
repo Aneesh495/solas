@@ -51,7 +51,9 @@ class SolasClient:
 
     def __init__(self, base_url: str = "http://localhost:8080"):
         self.base_url = base_url.rstrip("/")
-        self.ws_url = self.base_url.replace("http://", "ws://").replace("https://", "wss://") + "/ws"
+        scheme, separator, address = self.base_url.partition("://")
+        ws_scheme = {"http": "ws", "https": "wss"}.get(scheme.lower(), scheme)
+        self.ws_url = f"{ws_scheme}{separator}{address}/ws"
         self.room_id: Optional[str] = None
         self.peer_id: Optional[str] = None
         self.display_name: str = ""
