@@ -198,6 +198,10 @@ class SolasClient:
             logger.error(f"Malformed JSON frame received: {e}")
             return
 
+        if not isinstance(msg, dict):
+            logger.warning("Ignoring non-object JSON-RPC frame")
+            return
+
         # Handle Responses
         if "id" in msg and msg["id"] in self._pending_responses:
             fut = self._pending_responses.pop(msg["id"])
