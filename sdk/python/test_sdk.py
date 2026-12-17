@@ -88,6 +88,17 @@ class TestSolasPythonSDK(unittest.TestCase):
                             exchange("v=0")
                         self.assertIs(raised.exception.__cause__, error)
 
+    def test_non_object_frames_do_not_interrupt_notifications(self):
+        received = []
+        self.client.on("peer_joined", received.append)
+        for frame in ("null", "42", "true", '["method"]', '"id"'):
+            with self.subTest(frame=frame), self.assertLogs("solas_sdk", level="WARNING"):
+                self.client.handle_incoming_message(frame)
+        self.client.handle_incoming_message(
+            '{"jsonrpc":"2.0","method":"peer_joined","params":{"peer_id":"fresh"}}'
+        )
+        self.assertEqual(received, [{"peer_id": "fresh"}])
+
     def test_late_response_to_cancelled_request_does_not_break_dispatch(self):
         async def exercise():
             loop = asyncio.get_running_loop()
