@@ -5,7 +5,8 @@ Solas Python SDK - Unit Test Suite
 import unittest
 import asyncio
 import json
-from urllib.error import URLError
+import io
+from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 from solas_client import SolasClient, TrackInfo, SolasError, SdpNegotiationError
 
@@ -87,6 +88,17 @@ class TestSolasPythonSDK(unittest.TestCase):
                         with self.assertRaisesRegex(SdpNegotiationError, message) as raised:
                             exchange("v=0")
                         self.assertIs(raised.exception.__cause__, error)
+
+    def test_negotiation_closes_failed_http_response_bodies(self):
+        for protocol, exchange in (("WHIP", self.client.whip_publish),
+                                    ("WHEP", self.client.whep_subscribe)):
+            with self.subTest(protocol=protocol):
+                body = io.BytesIO(b"Unavailable")
+                error = HTTPError("http://relay.test", 503, "Unavailable", {}, body)
+                with patch("solas_client.urllib.request.urlopen", side_effect=error):
+                    with self.assertRaisesRegex(SdpNegotiationError, f"{protocol}.*503"):
+                        exchange("v=0")
+                self.assertTrue(body.closed)
 
     def test_non_object_frames_do_not_interrupt_notifications(self):
         received = []
