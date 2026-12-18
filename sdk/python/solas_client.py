@@ -144,7 +144,8 @@ class SolasClient:
                     raise SdpNegotiationError(f"WHIP server returned status {resp.status}")
                 return resp.read().decode("utf-8")
         except urllib.error.HTTPError as e:
-            raise SdpNegotiationError(f"WHIP request failed: {e.code} - {e.reason}") from e
+            with e:
+                raise SdpNegotiationError(f"WHIP request failed: {e.code} - {e.reason}") from e
         except urllib.error.URLError as e:
             raise SdpNegotiationError(f"WHIP request failed: {e.reason}") from e
         except TimeoutError as e:
@@ -168,7 +169,8 @@ class SolasClient:
                     raise SdpNegotiationError(f"WHEP server returned status {resp.status}")
                 return resp.read().decode("utf-8")
         except urllib.error.HTTPError as e:
-            raise SdpNegotiationError(f"WHEP request failed: {e.code} - {e.reason}") from e
+            with e:
+                raise SdpNegotiationError(f"WHEP request failed: {e.code} - {e.reason}") from e
         except urllib.error.URLError as e:
             raise SdpNegotiationError(f"WHEP request failed: {e.reason}") from e
         except TimeoutError as e:
