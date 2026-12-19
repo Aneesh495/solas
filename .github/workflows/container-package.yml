@@ -1,0 +1,106 @@
+name: Solas container package
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Build without uploading, upload a preview, or verify a public digest
+        options:
+          - dry-run
+          - publish-preview
+          - verify-public
+        default: dry-run
+      digest:
+        type: string
+        description: Full sha256 digest for verify-public only
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solas-container-package
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: inputs.operation == 'dry-run' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 scripts/check_container_bases.py
+          docker build --tag solas-preview:local .
+          bash scripts/smoke_container_image.sh solas-preview:local
+  publish-preview:
+    if: inputs.operation == 'publish-preview' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and test the exact preview image
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/check_container_bases.py
+          version="$(python3 scripts/container_package_ref.py version meson.build)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${version}-preview.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          docker build --tag "$image" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${image##*:}" .
+          bash scripts/smoke_container_image.sh "$image"
+          printf 'ref=%s\n' "$image" >>"$GITHUB_OUTPUT"
+      - name: Push the tested preview and record its registry digest
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          push_log="$(mktemp)"
+          docker push "$IMAGE" | tee "$push_log"
+          digest="$(python3 scripts/container_package_ref.py read-push-digest "$push_log")"
+          printf 'Pushed `%s` from `%s`.\n\nVerify as `%s@%s` after public visibility is set.\n' \
+            "$IMAGE" "$GITHUB_SHA" "${IMAGE%:*}" "$digest" >>"$GITHUB_STEP_SUMMARY"
+  verify-public:
+    if: inputs.operation == 'verify-public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Pull the exact digest without registry credentials
+        env:
+          PUBLISHED_DIGEST: ${{ inputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest="$(python3 scripts/container_package_ref.py validate-digest "$PUBLISHED_DIGEST")"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@$digest"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          docker pull "$image"
+          source="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")"
+          test "$source" = "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          bash scripts/smoke_container_image.sh "$image"
+          printf 'Anonymous pull and runtime smoke passed for `%s`.\n' "$image" >>"$GITHUB_STEP_SUMMARY"
