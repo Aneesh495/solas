@@ -99,7 +99,9 @@ jobs:
           export DOCKER_CONFIG
           DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
-          docker pull "$image"
+          # An absent auth map can make Docker auto-select a native helper.
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' >"$DOCKER_CONFIG/config.json"
+          env -u DOCKER_AUTH_CONFIG docker pull "$image"
           source="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$image")"
           test "$source" = "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
           bash scripts/smoke_container_image.sh "$image"
