@@ -50,6 +50,15 @@ class TestSolasPythonSDK(unittest.TestCase):
                     with self.assertRaisesRegex(SolasError, message):
                         self.client.get_status()
 
+    def test_status_closes_failed_http_response(self):
+        body = io.BytesIO(b"Unavailable")
+        error = HTTPError("http://relay.test", 503, "Unavailable", {}, body)
+        with patch("solas_client.urllib.request.urlopen", side_effect=error):
+            with self.assertRaisesRegex(SolasError, "503") as raised:
+                self.client.get_status()
+        self.assertIs(raised.exception.__cause__, error)
+        self.assertTrue(body.closed)
+
     def test_status_timeout_is_reported_as_a_solas_error(self):
         error = TimeoutError()
         with patch("solas_client.urllib.request.urlopen", side_effect=error):

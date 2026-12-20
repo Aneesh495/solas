@@ -116,6 +116,9 @@ class SolasClient:
         try:
             with urllib.request.urlopen(req, timeout=5.0) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            e.close()
+            raise SolasError(f"Failed to fetch status: {e}") from e
         except urllib.error.URLError as e:
             raise SolasError(f"Failed to fetch status: {e}") from e
         except TimeoutError as e:
