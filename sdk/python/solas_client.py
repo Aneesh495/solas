@@ -106,6 +106,10 @@ class SolasClient:
             req = urllib.request.Request(f"{self.base_url}/health")
             with urllib.request.urlopen(req, timeout=3.0) as resp:
                 return resp.status == 200
+        except urllib.error.HTTPError as e:
+            e.close()
+            logger.warning(f"Health check failed: {e}")
+            return False
         except Exception as e:
             logger.warning(f"Health check failed: {e}")
             return False
