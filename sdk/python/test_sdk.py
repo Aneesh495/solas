@@ -127,6 +127,31 @@ class TestSolasPythonSDK(unittest.TestCase):
         )
         self.assertEqual(received, [{"peer_id": "fresh"}])
 
+    def test_malformed_rpc_frames_leave_pending_request_intact(self):
+        async def exercise():
+            future = asyncio.get_running_loop().create_future()
+            self.client._pending_responses[1] = future
+            for frame in (
+                '{"id":[],"result":{}}', '{"id":true,"result":{}}',
+                '{"id":1.0,"result":{}}', '{"id":1,"error":null}',
+                '{"id":1,"error":{"message":7}}',
+                '{"id":1,"error":{"message":"bad"},"result":{}}',
+                '{"id":1}', '{"method":[]}',
+            ):
+                with self.subTest(frame=frame), self.assertLogs("solas_sdk", level="WARNING"):
+                    self.client.handle_incoming_message(frame)
+                    self.assertIs(self.client._pending_responses[1], future)
+                    self.assertFalse(future.done())
+            self.client.handle_incoming_message('{"id":1,"result":null}')
+            self.assertIsNone(await future)
+            self.assertNotIn(1, self.client._pending_responses)
+            error = asyncio.get_running_loop().create_future()
+            self.client._pending_responses[2] = error
+            self.client.handle_incoming_message('{"id":2,"error":{"message":"rejected"}}')
+            with self.assertRaisesRegex(SolasError, "rejected"):
+                await error
+        asyncio.run(exercise())
+
     def test_late_response_to_cancelled_request_does_not_break_dispatch(self):
         async def exercise():
             loop = asyncio.get_running_loop()
