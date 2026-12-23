@@ -212,8 +212,20 @@ class SolasClient:
             return
 
         # Handle Responses
-        if "id" in msg and msg["id"] in self._pending_responses:
-            fut = self._pending_responses.pop(msg["id"])
+        if "id" in msg:
+            request_id = msg["id"]
+            if type(request_id) is not int:
+                logger.warning("Ignoring invalid JSON-RPC response id")
+                return
+            if request_id not in self._pending_responses:
+                return
+            if (("error" in msg) == ("result" in msg)
+                    or ("error" in msg and (
+                        not isinstance(msg["error"], dict)
+                        or not isinstance(msg["error"].get("message", "RPC Error"), str)))):
+                logger.warning("Ignoring malformed JSON-RPC response")
+                return
+            fut = self._pending_responses.pop(request_id)
             if fut.done():
                 return
             if "error" in msg:
@@ -225,5 +237,8 @@ class SolasClient:
         # Handle Server-Initiated Notifications
         if "method" in msg:
             method = msg["method"]
+            if not isinstance(method, str):
+                logger.warning("Ignoring invalid JSON-RPC notification method")
+                return
             params = msg.get("params", {})
             self._emit(method, params)
