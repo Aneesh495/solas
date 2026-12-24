@@ -157,6 +157,8 @@ class SolasClient:
             raise SdpNegotiationError(f"WHIP request failed: {e.reason}") from e
         except TimeoutError as e:
             raise SdpNegotiationError(f"WHIP request timed out") from e
+        except UnicodeDecodeError as e:
+            raise SdpNegotiationError("WHIP reply is not valid UTF-8") from e
 
     def whep_subscribe(self, sdp_offer: str, endpoint: str = "/api/v1/whep") -> str:
         """
@@ -182,6 +184,8 @@ class SolasClient:
             raise SdpNegotiationError(f"WHEP request failed: {e.reason}") from e
         except TimeoutError as e:
             raise SdpNegotiationError(f"WHEP request timed out") from e
+        except UnicodeDecodeError as e:
+            raise SdpNegotiationError("WHEP reply is not valid UTF-8") from e
 
     # -------------------------------------------------------------------------
     # JSON-RPC Message Formatter
