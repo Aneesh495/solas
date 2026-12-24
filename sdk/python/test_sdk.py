@@ -105,6 +105,20 @@ class TestSolasPythonSDK(unittest.TestCase):
                             exchange("v=0")
                         self.assertIs(raised.exception.__cause__, error)
 
+    def test_negotiation_invalid_utf8_uses_protocol_error(self):
+        for protocol, exchange in (("WHIP", self.client.whip_publish),
+                                   ("WHEP", self.client.whep_subscribe)):
+            with self.subTest(protocol=protocol):
+                with patch("solas_client.urllib.request.urlopen") as urlopen:
+                    response = urlopen.return_value.__enter__.return_value
+                    response.status = 201
+                    response.read.return_value = b"v=0\xff"
+                    with self.assertRaisesRegex(SdpNegotiationError, protocol + ".*UTF-8") as caught:
+                        exchange("v=0")
+                    self.assertIsInstance(caught.exception.__cause__, UnicodeDecodeError)
+                    response.read.return_value = b"v=0"
+                    self.assertEqual(exchange("v=0"), "v=0")
+
     def test_negotiation_closes_failed_http_response_bodies(self):
         for protocol, exchange in (("WHIP", self.client.whip_publish),
                                     ("WHEP", self.client.whep_subscribe)):
