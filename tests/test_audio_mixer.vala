@@ -64,6 +64,36 @@ public class TestAudioMixer : Object {
         for (int i = 0; i < input.length; i++) assert(decimated[i] == input[i]);
     }
 
+    public static void test_resampler_preserves_exact_pcm_interpolation() {
+        int16[] constants = { 1, 7, 1000, 32767, -1, -7, -1000, -32768 };
+        for (uint32 rate = 2; rate <= 17; rate++) {
+            var resampler = new AudioResampler(1, rate, 1);
+            foreach (int16 value in constants) {
+                int16[] input = { value, value };
+                int16[] actual = resampler.resample(input);
+                assert(actual.length == 2 * (int) rate);
+                foreach (int16 sample in actual) assert(sample == value);
+            }
+        }
+        // Literal integer rational oracle, including opposite-sign extrema.
+        int16[] signal = { -32768, 32767, -7, 1000, 1000 };
+        for (uint32 input_rate = 1; input_rate <= 7; input_rate++) {
+            for (uint32 output_rate = 1; output_rate <= 11; output_rate++) {
+                var resampler = new AudioResampler(input_rate, output_rate, 1);
+                int16[] actual = resampler.resample(signal);
+                for (int i = 0; i < actual.length; i++) {
+                    uint64 position = (uint64) i * input_rate;
+                    int left = (int) (position / output_rate);
+                    int right = int.min(left + 1, signal.length - 1);
+                    int64 rem = (int64) (position % output_rate);
+                    int64 numerator = (int64) signal[left] * ((int64) output_rate - rem)
+                                    + (int64) signal[right] * rem;
+                    assert(actual[i] == (int16) (numerator / (int64) output_rate));
+                }
+            }
+        }
+    }
+
     public static void test_resampler_rejects_partial_frame() {
         var resampler = new AudioResampler(48000, 48000, 2);
         int16[] partial = { 10, 20, 30 };
@@ -147,6 +177,7 @@ public class TestAudioMixer : Object {
         Test.add_func("/audio/resampler_upsample", test_resampler_upsample);
         Test.add_func("/audio/resampler_downsample", test_resampler_downsample);
         Test.add_func("/audio/resampler_interleaved_channels", test_resampler_interleaved_channels);
+        Test.add_func("/audio/resampler_exact_pcm", test_resampler_preserves_exact_pcm_interpolation);
         Test.add_func("/audio/resampler_partial_frame", test_resampler_rejects_partial_frame);
         Test.add_func("/audio/mixer_rms", test_audio_mixer_rms);
         Test.add_func("/audio/mixer_n_minus_one", test_audio_mixer_n_minus_one);
