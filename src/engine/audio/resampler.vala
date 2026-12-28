@@ -22,30 +22,39 @@ namespace Solas.Engine.Audio {
          * Resamples signed 16-bit PCM samples from input_rate to output_rate using linear interpolation.
          */
         public int16[] resample(int16[] input) {
+            if (this.channels <= 0 || this.input_rate == 0 || this.output_rate == 0 ||
+                input.length % this.channels != 0) {
+                return new int16[0];
+            }
             if (this.input_rate == this.output_rate || input.length == 0) {
                 int16[] copy = new int16[input.length];
                 for (size_t i = 0; i < input.length; i++) copy[i] = input[i];
                 return copy;
             }
 
-            double ratio = (double) this.input_rate / (double) this.output_rate;
-            size_t out_samples = (size_t) ((double) input.length / ratio);
-            int16[] output = new int16[out_samples];
+            // The input is interleaved PCM. Advance in frames, never blend
+            // samples from different channels, and keep output frame-aligned.
+            int frames = input.length / this.channels;
+            uint64 out_frames_wide = ((uint64) frames * this.output_rate) / this.input_rate;
+            if (out_frames_wide > (uint64) (int.MAX / this.channels)) {
+                return new int16[0];
+            }
+            int out_frames = (int) out_frames_wide;
+            int16[] output = new int16[out_frames * this.channels];
 
-            for (size_t i = 0; i < out_samples; i++) {
-                double src_idx = (double) i * ratio;
-                size_t idx0 = (size_t) src_idx;
-                size_t idx1 = idx0 + 1;
-                if (idx1 >= input.length) idx1 = input.length - 1;
-
-                double frac = src_idx - (double) idx0;
-                double val = (1.0 - frac) * (double) input[idx0] + frac * (double) input[idx1];
-
-                /* Clamp to int16 range */
-                if (val > 32767.0) val = 32767.0;
-                else if (val < -32768.0) val = -32768.0;
-
-                output[i] = (int16) val;
+            for (int i = 0; i < out_frames; i++) {
+                uint64 position = (uint64) i * this.input_rate;
+                int frame0 = (int) (position / this.output_rate);
+                int frame1 = int.min(frame0 + 1, frames - 1);
+                double frac = (double) (position % this.output_rate) / this.output_rate;
+                for (int channel = 0; channel < this.channels; channel++) {
+                    int idx0 = frame0 * this.channels + channel;
+                    int idx1 = frame1 * this.channels + channel;
+                    double val = (1.0 - frac) * (double) input[idx0] + frac * (double) input[idx1];
+                    if (val > 32767.0) val = 32767.0;
+                    else if (val < -32768.0) val = -32768.0;
+                    output[i * this.channels + channel] = (int16) val;
+                }
             }
 
             return output;
