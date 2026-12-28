@@ -76,18 +76,18 @@ public class TestAudioMixer : Object {
             }
         }
         // Literal integer rational oracle, including opposite-sign extrema.
-        int16[] signal = { -32768, 32767, -7, 1000, 1000 };
+        int16[] pcm_samples = { -32768, 32767, -7, 1000, 1000 };
         for (uint32 input_rate = 1; input_rate <= 7; input_rate++) {
             for (uint32 output_rate = 1; output_rate <= 11; output_rate++) {
                 var resampler = new AudioResampler(input_rate, output_rate, 1);
-                int16[] actual = resampler.resample(signal);
+                int16[] actual = resampler.resample(pcm_samples);
                 for (int i = 0; i < actual.length; i++) {
                     uint64 position = (uint64) i * input_rate;
                     int left = (int) (position / output_rate);
-                    int right = int.min(left + 1, signal.length - 1);
+                    int right = int.min(left + 1, pcm_samples.length - 1);
                     int64 rem = (int64) (position % output_rate);
-                    int64 numerator = (int64) signal[left] * ((int64) output_rate - rem)
-                                    + (int64) signal[right] * rem;
+                    int64 numerator = (int64) pcm_samples[left] * ((int64) output_rate - rem)
+                                    + (int64) pcm_samples[right] * rem;
                     assert(actual[i] == (int16) (numerator / (int64) output_rate));
                 }
             }
