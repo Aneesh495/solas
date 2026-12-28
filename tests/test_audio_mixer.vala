@@ -50,6 +50,26 @@ public class TestAudioMixer : Object {
         assert(output[0] == input[0]);
     }
 
+    public static void test_resampler_interleaved_channels() {
+        var resampler = new AudioResampler(2, 4, 2);
+        int16[] input = { 1000, -1000, 3000, -3000, 5000, -5000 };
+        int16[] expected = { 1000, -1000, 2000, -2000, 3000, -3000,
+                             4000, -4000, 5000, -5000, 5000, -5000 };
+        int16[] output = resampler.resample(input);
+        assert(output.length == expected.length);
+        for (int i = 0; i < expected.length; i++) assert(output[i] == expected[i]);
+        var down = new AudioResampler(4, 2, 2);
+        int16[] decimated = down.resample(expected);
+        assert(decimated.length == input.length);
+        for (int i = 0; i < input.length; i++) assert(decimated[i] == input[i]);
+    }
+
+    public static void test_resampler_rejects_partial_frame() {
+        var resampler = new AudioResampler(48000, 48000, 2);
+        int16[] partial = { 10, 20, 30 };
+        assert(resampler.resample(partial).length == 0);
+    }
+
     public static void test_audio_mixer_rms() {
         int16[] silence = new int16[960];
         double rms_silence = AudioMixer.calculate_rms_dbfs(silence);
@@ -126,6 +146,8 @@ public class TestAudioMixer : Object {
         Test.add_func("/audio/resampler_identity", test_resampler_identity);
         Test.add_func("/audio/resampler_upsample", test_resampler_upsample);
         Test.add_func("/audio/resampler_downsample", test_resampler_downsample);
+        Test.add_func("/audio/resampler_interleaved_channels", test_resampler_interleaved_channels);
+        Test.add_func("/audio/resampler_partial_frame", test_resampler_rejects_partial_frame);
         Test.add_func("/audio/mixer_rms", test_audio_mixer_rms);
         Test.add_func("/audio/mixer_n_minus_one", test_audio_mixer_n_minus_one);
         Test.add_func("/audio/mixer_soft_limiter", test_audio_mixer_soft_limiter);
