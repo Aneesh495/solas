@@ -46,14 +46,17 @@ namespace Solas.Engine.Audio {
                 uint64 position = (uint64) i * this.input_rate;
                 int frame0 = (int) (position / this.output_rate);
                 int frame1 = int.min(frame0 + 1, frames - 1);
-                double frac = (double) (position % this.output_rate) / this.output_rate;
+                int64 remainder = (int64) (position % this.output_rate);
+                int64 denominator = (int64) this.output_rate;
                 for (int channel = 0; channel < this.channels; channel++) {
                     int idx0 = frame0 * this.channels + channel;
                     int idx1 = frame1 * this.channels + channel;
-                    double val = (1.0 - frac) * (double) input[idx0] + frac * (double) input[idx1];
-                    if (val > 32767.0) val = 32767.0;
-                    else if (val < -32768.0) val = -32768.0;
-                    output[i * this.channels + channel] = (int16) val;
+                    // Both weighted products and their sum fit in int64
+                    // for 16-bit samples and any uint32 sample rate.
+                    // Divide only once, truncating the exact rational toward zero.
+                    int64 numerator = (int64) input[idx0] * (denominator - remainder)
+                                    + (int64) input[idx1] * remainder;
+                    output[i * this.channels + channel] = (int16) (numerator / denominator);
                 }
             }
 
