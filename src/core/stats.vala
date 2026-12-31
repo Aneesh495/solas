@@ -124,6 +124,7 @@ namespace Solas.Core {
     public class BitrateMeter : Object {
         private int64 window_duration_us;
         private Gee.ArrayList<Sample> samples;
+        private int head;
         private int64 total_bytes;
 
         private class Sample {
@@ -138,6 +139,7 @@ namespace Solas.Core {
         public BitrateMeter(int64 window_duration_ms = 1000) {
             this.window_duration_us = window_duration_ms * 1000;
             this.samples = new Gee.ArrayList<Sample>();
+            this.head = 0;
             this.total_bytes = 0;
         }
 
@@ -155,7 +157,7 @@ namespace Solas.Core {
                 now_us = Clock.get_monotonic_time_us();
             }
             prune(now_us);
-            if (this.samples.is_empty) {
+            if (this.head == this.samples.size) {
                 return 0.0;
             }
 
@@ -169,9 +171,26 @@ namespace Solas.Core {
 
         private void prune(int64 now_us) {
             int64 cutoff = now_us - this.window_duration_us;
-            while (!this.samples.is_empty && this.samples.get(0).timestamp_us < cutoff) {
-                this.total_bytes -= (int64) this.samples.get(0).bytes;
-                this.samples.remove_at(0);
+            /* Explicit sample timestamps follow the same monotonic order as
+             * the default clock. Expired entries advance a logical cursor. */
+            while (this.head < this.samples.size &&
+                   this.samples.get(this.head).timestamp_us < cutoff) {
+                this.total_bytes -= (int64) this.samples.get(this.head).bytes;
+                this.head++;
+            }
+
+            if (this.head == this.samples.size) {
+                this.samples.clear();
+                this.head = 0;
+            } else if (this.head >= 64 && this.head >= this.samples.size - this.head) {
+                /* Copy live entries only when the expired prefix is at least
+                 * as large. Each copied entry can be charged to an expiry. */
+                var retained = new Gee.ArrayList<Sample>();
+                for (int i = this.head; i < this.samples.size; i++) {
+                    retained.add(this.samples.get(i));
+                }
+                this.samples = retained;
+                this.head = 0;
             }
         }
     }
