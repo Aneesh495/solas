@@ -102,10 +102,72 @@ void test_clock_and_stats() {
     assert(bm.get_bitrate_bps(1600000) > 0.0);
 }
 
+
+/* Independent literal timestamp scan, including exactly-at-cutoff samples. */
+void test_bitrate_expiry_oracle() {
+    var meter = new BitrateMeter(1);
+    int64[] timestamps = new int64[256];
+    int64[] weights = new int64[256];
+    for (int i = 0; i < timestamps.length; i++) {
+        int64 now = 100000L + i * 13L + (i / 7) * 101L;
+        timestamps[i] = now;
+        weights[i] = (int64) (i % 19 + 1);
+        meter.record((size_t) weights[i], now);
+        int64 total = 0;
+        for (int k = 0; k <= i; k++) {
+            if (timestamps[k] >= now - 1000L) total += weights[k];
+        }
+        assert(meter.get_bitrate_bps(now) == ((double) total * 8.0) / 0.001);
+    }
+    int64 last = timestamps[timestamps.length - 1];
+    assert(meter.get_bitrate_bps(last + 1000L) ==
+           ((double) weights[weights.length - 1] * 8.0) / 0.001);
+    assert(meter.get_bitrate_bps(last + 1001L) == 0.0);
+    meter.record(7, last + 2000L);
+    assert(meter.get_bitrate_bps(last + 2000L) == 56000.0);
+}
+
+/* Time expiry only; populate before starting the clock. No timing threshold. */
+int64 expiry_median(int count) {
+    int64[] elapsed = new int64[5];
+    for (int trial = 0; trial < elapsed.length; trial++) {
+        var meter = new BitrateMeter(1000);
+        int64 total = 0;
+        for (int i = 0; i < count; i++) {
+            int bytes = 100 + i % 5;
+            total += bytes;
+            meter.record((size_t) bytes, 1000000L + i);
+        }
+        assert(meter.get_bitrate_bps(2000000L) == (double) total * 8.0);
+        int64 begin = Clock.get_monotonic_time_us();
+        double empty = meter.get_bitrate_bps(3000000L);
+        elapsed[trial] = Clock.get_monotonic_time_us() - begin;
+        assert(empty == 0.0);
+    }
+    for (int i = 1; i < elapsed.length; i++) {
+        int64 item = elapsed[i];
+        int k = i;
+        while (k > 0 && elapsed[k - 1] > item) {
+            elapsed[k] = elapsed[k - 1];
+            k--;
+        }
+        elapsed[k] = item;
+    }
+    return elapsed[elapsed.length / 2];
+}
+
+void test_bitrate_expiry_profile() {
+    int64 small = expiry_median(32);
+    int64 large = expiry_median(32000);
+    Test.message("Bitrate expiry: median 32=%lld us, 32000=%lld us (five runs)", small, large);
+}
+
 void main(string[] args) {
     Test.init(ref args);
     Test.add_func("/solas/core/byte_buffer", test_byte_buffer);
     Test.add_func("/solas/core/reader_writer", test_reader_writer);
     Test.add_func("/solas/core/clock_and_stats", test_clock_and_stats);
+    Test.add_func("/solas/core/bitrate_expiry_oracle", test_bitrate_expiry_oracle);
+    Test.add_func("/solas/core/bitrate_expiry_profile", test_bitrate_expiry_profile);
     Test.run();
 }
